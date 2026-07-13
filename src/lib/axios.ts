@@ -3,7 +3,7 @@ import { API } from "@/constants/api";
 import { STORAGE } from "@/constants/storage";
 
 const api = axios.create({
-    baseURL: API.BASE_URL,
+    baseURL: `${API.BASE_URL}/api`,
     headers: {
         "Content-Type": "application/json",
     },
@@ -14,7 +14,7 @@ const api = axios.create({
 
 // -------------------------
 // Request Interceptor
-// -------------------------
+// -------------------------cd fr
 
 api.interceptors.request.use(
     (config) => {
