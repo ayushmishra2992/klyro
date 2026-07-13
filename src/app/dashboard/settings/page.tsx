@@ -20,20 +20,18 @@ export default function SettingsPage() {
 
   const [mounted, setMounted] = useState(false);
 
-
-
   useEffect(() => {
     const saved = localStorage.getItem("nr-settings");
 
-    if (!saved) return;
+    if (saved) {
+      const data = JSON.parse(saved);
+
+      setVoiceSpeed(data.voiceSpeed ?? 1);
+      setAutoSubmit(data.autoSubmit ?? true);
+      setSilenceDuration(data.silenceDuration ?? 4);
+    }
+
     setMounted(true);
-    const data = JSON.parse(saved);
-
-    setVoiceSpeed(data.voiceSpeed);
-
-    setAutoSubmit(data.autoSubmit);
-
-    setSilenceDuration(data.silenceDuration);
   }, []);
 
   const save = () => {
