@@ -7,8 +7,10 @@ An AI-powered interview preparation platform that analyzes resumes, identifies s
 ## 🚀 Live Demo
 
 🌐 Frontend: https://next-round-ai-frontend.vercel.app/
+(currently out of service)
 
 📄 Backend API: https://nextroundai-backend-production.up.railway.app/docs
+(currently out of service)
 
 ---
 
