@@ -2,12 +2,14 @@
 
 import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
+import type { FieldError, UseFormRegister } from "react-hook-form";
 
-export default function PasswordInput({
-  register,
+interface PasswordInputProps {
+  register: UseFormRegister<{ password: string }>;
+  error?: FieldError;
+}
 
-  error,
-}: any) {
+export default function PasswordInput({ register, error }: PasswordInputProps) {
   const [show, setShow] = useState(false);
 
   return (

@@ -2,58 +2,44 @@
 
 import { useEffect, useRef } from "react";
 
+/**
+ * Local self-view only. The stream is attached to a <video> element and is
+ * never recorded, stored or sent anywhere.
+ */
 export default function CameraPreview() {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
-    let stream: MediaStream;
+    let stream: MediaStream | undefined;
+    let cancelled = false;
 
-    const startCamera = async () => {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: true,
-        });
-
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
+    navigator.mediaDevices
+      ?.getUserMedia({ video: true })
+      .then((s) => {
+        if (cancelled) {
+          s.getTracks().forEach((t) => t.stop());
+          return;
         }
-      } catch (err) {
-        console.error(err);
-      }
-    };
-
-    startCamera();
+        stream = s;
+        if (videoRef.current) videoRef.current.srcObject = s;
+      })
+      .catch(() => undefined);
 
     return () => {
+      cancelled = true;
       stream?.getTracks().forEach((track) => track.stop());
     };
   }, []);
 
   return (
-    <div className="h-full w-full flex items-center justify-center  ">
+    <div className="flex h-full w-full items-center justify-center">
       <video
         ref={videoRef}
         autoPlay
         playsInline
         muted
-        className="
-  h-40
-  w-65
-
-  scale-x-[-1]
-  object-cover
-
-  rounded-[10px]
-
-  border-2
-  border-primary/90
-
-  bg-primary/5
-
-  shadow-[0_0_25px_rgba(0,169,165,0.15)]
-
-
-"
+        aria-label="Your camera (self-view, not recorded)"
+        className="h-40 w-full max-w-64 scale-x-[-1] rounded-xl border border-border bg-secondary object-cover"
       />
     </div>
   );

@@ -2,19 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Camera, CheckCircle2, Mic, Volume2, Wifi, XCircle } from "lucide-react";
+import { toast } from "sonner";
 
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-
-import { Camera, Mic, Volume2, Wifi } from "lucide-react";
-
 import { startInterview } from "@/services/interview";
+import { getErrorMessage, getErrorStatus } from "@/lib/errors";
 
 interface Props {
   open: boolean;
@@ -23,161 +17,146 @@ interface Props {
   status: string;
 }
 
-export default function InterviewReadinessModal({
-  open,
-  onOpenChange,
-  interviewId,
-  status,
-}: Props) {
+type Check = boolean | null; // null = not checked yet
+
+async function checkDevice(constraints: MediaStreamConstraints): Promise<boolean> {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    // Release the device immediately; this is only a permission check.
+    stream.getTracks().forEach((t) => t.stop());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function networkQuality(): string {
+  const connection = (navigator as Navigator & { connection?: { downlink?: number } }).connection;
+  if (!connection?.downlink) return "Good";
+  if (connection.downlink >= 10) return "Excellent";
+  if (connection.downlink >= 3) return "Good";
+  return "Poor";
+}
+
+function StatusIcon({ ok }: { ok: Check }) {
+  if (ok === null) return <span className="text-sm text-muted-foreground">Checking…</span>;
+  return ok ? (
+    <span className="flex items-center gap-1 text-sm text-success">
+      <CheckCircle2 className="h-4 w-4" /> Ready
+    </span>
+  ) : (
+    <span className="flex items-center gap-1 text-sm text-destructive">
+      <XCircle className="h-4 w-4" /> Blocked
+    </span>
+  );
+}
+
+export default function InterviewReadinessModal({ open, onOpenChange, interviewId, status }: Props) {
   const router = useRouter();
 
-  const [micReady, setMicReady] = useState(false);
-
-  const [cameraReady, setCameraReady] = useState(false);
-
+  const [micReady, setMicReady] = useState<Check>(null);
+  const [cameraReady, setCameraReady] = useState<Check>(null);
   const [speakerReady, setSpeakerReady] = useState(false);
-
-  const [network, setNetwork] = useState("Checking...");
+  const [network, setNetwork] = useState("Checking…");
+  const [joining, setJoining] = useState(false);
 
   useEffect(() => {
-    if (open) {
-      checkMic();
-
-      checkCamera();
-
-      checkNetwork();
-    }
+    if (!open) return;
+    let cancelled = false;
+    const run = async () => {
+      const [mic, cam] = await Promise.all([checkDevice({ audio: true }), checkDevice({ video: true })]);
+      if (cancelled) return;
+      setMicReady(mic);
+      setCameraReady(cam);
+      setNetwork(networkQuality());
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
   }, [open]);
 
-  const checkMic = async () => {
-    try {
-      await navigator.mediaDevices.getUserMedia({
-        audio: true,
-      });
-
-      setMicReady(true);
-    } catch {
-      setMicReady(false);
-    }
-  };
-
-  const checkCamera = async () => {
-    try {
-      await navigator.mediaDevices.getUserMedia({
-        video: true,
-      });
-
-      setCameraReady(true);
-    } catch {
-      setCameraReady(false);
-    }
-  };
-
-  const checkNetwork = () => {
-    const connection = (navigator as any).connection;
-
-    if (!connection) {
-      setNetwork("Good");
-
-      return;
-    }
-
-    if (connection.downlink >= 10) setNetwork("Excellent");
-    else if (connection.downlink >= 3) setNetwork("Good");
-    else setNetwork("Poor");
-  };
-
   const playSpeaker = () => {
-    const audio = new Audio("/welcome.mp3");
-
-    audio.play();
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(new SpeechSynthesisUtterance("This is a Klyro audio check."));
   };
 
   const joinInterview = async () => {
-    if (status === "created") {
-      await startInterview(interviewId);
+    setJoining(true);
+    try {
+      if (status === "created") {
+        await startInterview(interviewId);
+      }
+      router.push(`/dashboard/interview/${interviewId}`);
+    } catch (error: unknown) {
+      // 409 = already started elsewhere; joining is still fine.
+      if (getErrorStatus(error) === 409) {
+        router.push(`/dashboard/interview/${interviewId}`);
+        return;
+      }
+      toast.error(getErrorMessage(error, "Could not start the interview."));
+      setJoining(false);
     }
-
-    router.push(`/dashboard/interview/${interviewId}`);
   };
+
+  const rows = [
+    { icon: Mic, label: "Microphone", value: <StatusIcon ok={micReady} /> },
+    {
+      icon: Camera,
+      label: "Camera (optional self-view)",
+      value: <StatusIcon ok={cameraReady} />,
+    },
+    { icon: Wifi, label: "Network", value: <span className="text-sm">{network}</span> },
+  ];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg bg-[#1B6D7E]">
+      <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle className="text-center text-2xl">
-            Interview Readiness
-          </DialogTitle>
+          <DialogTitle className="text-xl">Interview readiness</DialogTitle>
         </DialogHeader>
 
-        <p className="text-center text-sm text-muted-foreground">
-          Before joining, let's verify your setup.
-        </p>
+        <p className="text-sm text-muted-foreground">Let&apos;s check your setup before you join.</p>
 
-        <div className="mt-6 space-y-5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Mic className="h-5 w-5 text-white" />
-
-              <span>Microphone</span>
+        <div className="mt-2 space-y-4">
+          {rows.map(({ icon: Icon, label, value }) => (
+            <div key={label} className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <Icon className="h-4 w-4 text-brand" />
+                <span className="text-sm">{label}</span>
+              </div>
+              {value}
             </div>
+          ))}
 
-            <span>{micReady ? "✅ Ready" : "❌"}</span>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Camera className="h-5 w-5 text-white" />
-
-              <span>Camera</span>
+          <div className="rounded-xl bg-secondary p-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <Volume2 className="h-4 w-4 text-brand" />
+                <span className="text-sm">Speaker</span>
+              </div>
+              <Button size="sm" variant="outline" onClick={playSpeaker}>
+                Play test
+              </Button>
             </div>
-
-            <span>{cameraReady ? "✅ Ready" : "❌"}</span>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Volume2 className="h-5 w-5 text-white" />
-
-              <span>Speaker</span>
+            <div className="mt-3 flex items-center justify-between">
+              <span className="text-sm text-muted-foreground">Can you hear the audio?</span>
+              <Button size="sm" variant={speakerReady ? "default" : "outline"} onClick={() => setSpeakerReady(true)}>
+                {speakerReady ? "Confirmed" : "Yes"}
+              </Button>
             </div>
-
-            <Button size="sm" variant="outline" onClick={playSpeaker}>
-              Play
-            </Button>
-          </div>
-
-          <p className="text-sm text-muted-foreground">
-            Can you hear the audio?
-          </p>
-
-          <div className="flex gap-3">
-            <Button size="sm" onClick={() => setSpeakerReady(true)}>
-              Yes
-            </Button>
-
-            <Button size="sm" variant="outline" onClick={playSpeaker}>
-              Replay
-            </Button>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Wifi className="h-5 w-5 text-white" />
-
-              <span>Network</span>
-            </div>
-
-            <span>{network}</span>
           </div>
         </div>
 
-        <Button
-          className="mt-6 w-full bg-card hover:bg-card/80 cursor-pointer"
-          disabled={!(micReady && cameraReady && speakerReady)}
-          onClick={joinInterview}
-        >
-          Join Interview
+        {micReady === false && (
+          <p className="text-sm text-destructive">
+            Microphone access is blocked. You can still join and type your answers.
+          </p>
+        )}
+
+        <Button className="mt-2 h-10 w-full" disabled={!speakerReady || joining} onClick={joinInterview}>
+          {joining ? "Joining…" : "Join interview"}
         </Button>
       </DialogContent>
     </Dialog>

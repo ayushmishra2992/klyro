@@ -1,168 +1,211 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import OverallScore from "@/components/report/OverallScore";
-import StrengthsCard from "@/components/report/StrengthsCard";
-import ImprovementCard from "@/components/report/ImprovementCard";
-import ReportActions from "@/components/report/ReportActions";
-import { motion } from "framer-motion";
-import { generateInterviewPDF } from "@/lib/generateReport";
+import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { getReport } from "@/services/report";
+
+import ImprovementCard from "@/components/report/ImprovementCard";
+import OverallScore from "@/components/report/OverallScore";
+import ProjectClaims from "@/components/report/ProjectClaims";
+import QuestionReview from "@/components/report/QuestionReview";
+import ReportActions from "@/components/report/ReportActions";
+import ReplayView from "@/components/report/ReplayView";
+import CommunicationSummaryCard from "@/components/report/CommunicationSummaryCard";
+import SkillBreakdown from "@/components/report/SkillBreakdown";
+import StrengthsCard from "@/components/report/StrengthsCard";
+import { getErrorMessage } from "@/lib/errors";
+import { generateInterviewPDF } from "@/lib/generateReport";
+import { MAX_POLL_MS, getReport, nextPollDelay, retryReport, type ReportJobState } from "@/services/report";
+import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { INTERVIEW_MODES, type InterviewReport } from "@/types/interview";
 
 export default function ReportPage() {
   const params = useParams();
   const interviewId = params.id as string;
+
+  const [report, setReport] = useState<InterviewReport | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [report, setReport] = useState<any>(null);
+  const [job, setJob] = useState<ReportJobState | null>(null);
+  const [timedOut, setTimedOut] = useState(false);
+  const [pollKey, setPollKey] = useState(0);
+  const [view, setView] = useState<"summary" | "replay">("summary");
 
+  // M8.4: the report is generated in the background; poll with backoff.
   useEffect(() => {
-    loadReport();
-  }, []);
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const started = Date.now();
 
-  const loadReport = async () => {
+    const poll = async (attempt: number) => {
+      try {
+        const result = await getReport(interviewId);
+        if (cancelled) return;
+        if (result.ready) {
+          setReport(result.report);
+          setJob(null);
+          setLoading(false);
+          return;
+        }
+        setJob(result.state);
+        setLoading(false);
+        if (result.state.status === "failed") return;
+        if (Date.now() - started > MAX_POLL_MS) {
+          setTimedOut(true);
+          return;
+        }
+        timer = setTimeout(() => void poll(attempt + 1), nextPollDelay(attempt));
+      } catch (e: unknown) {
+        if (!cancelled) {
+          setError(getErrorMessage(e, "Could not load this report."));
+          setLoading(false);
+        }
+      }
+    };
+    void poll(0);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [interviewId, pollKey]);
+
+  const retry = async () => {
     try {
-      const data = await getReport(interviewId);
-
-      setReport(data);
-    } finally {
-      setLoading(false);
+      await retryReport(interviewId);
+      setJob({ status: "pending", attempts: 0 });
+      setTimedOut(false);
+      setPollKey((k) => k + 1);
+    } catch (e: unknown) {
+      toast.error(getErrorMessage(e, "Could not retry the report."));
     }
   };
 
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center">
-        Loading report...
+      <div className="flex h-[60vh] items-center justify-center text-muted-foreground" role="status">
+        Loading report…
       </div>
     );
   }
 
-  if (!report) return null;
+  if (!report && job) {
+    const failed = job.status === "failed";
+    return (
+      <div className="k-card mx-auto mt-10 max-w-lg p-8 text-center" role="status" aria-live="polite">
+        {!failed && !timedOut && (
+          <div className="mx-auto mb-5 h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        )}
+        <h1 className="text-xl font-semibold">
+          {failed
+            ? "We couldn't generate your report"
+            : timedOut
+              ? "Still working on it"
+              : "Generating your report…"}
+        </h1>
+        <p className="mt-2 text-muted-foreground">
+          {failed
+            ? "The AI service didn't respond after several attempts. Your answers are saved."
+            : timedOut
+              ? "This is taking longer than usual. You can check back from your interview history."
+              : "Your answers are being reviewed. This usually takes under a minute."}
+        </p>
+        {(failed || timedOut) && (
+          <Button
+            className="mt-5"
+            onClick={
+              failed
+                ? retry
+                : () => {
+                    setTimedOut(false);
+                    setPollKey((k) => k + 1);
+                  }
+            }
+          >
+            {failed ? "Try again" : "Check again"}
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  if (error || !report) {
+    return (
+      <div className="k-card mx-auto mt-10 max-w-lg p-8 text-center">
+        <h1 className="text-xl font-semibold">Report unavailable</h1>
+        <p className="mt-2 text-muted-foreground">{error ?? "This report could not be found."}</p>
+      </div>
+    );
+  }
+
+  const modeLabel = INTERVIEW_MODES.find((m) => m.value === report.mode)?.label;
 
   return (
-    <main className="min-h-screen bg-background">
-      <div className="mx-auto max-w-7xl space-y-8 p-8">
-        {/* Header */}
-
-        <div className="rounded-3xl border border-border bg-card p-10 shadow-sm">
-          <h1 className="text-4xl font-bold">Interview Completed</h1>
-
-          <p className="mt-3 text-lg text-muted-foreground">
-            Your interview has been successfully completed. Below is a detailed
-            AI-generated performance analysis based on your responses.
-          </p>
+    <main className="mx-auto max-w-5xl space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="eyebrow">Interview report</p>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight">Your results</h1>
+          {modeLabel && <p className="mt-1 text-sm text-muted-foreground">{modeLabel} interviewer</p>}
         </div>
-
-        {/* AI Feedback */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.15 }}
-        >
-          <div className="rounded-3xl border border-border bg-card p-8 shadow-sm">
-            <h2 className="text-2xl font-semibold">AI Overall Feedback</h2>
-
-            <p className="mt-6 leading-8 text-muted-foreground">
-              {report.final_feedback}
-            </p>
-          </div>
-        </motion.div>
-        {/* Score */}
-
-        <motion.div
-          initial={{ opacity: 0, y: 40 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-        >
-          <OverallScore score={report.overall_score} />
-        </motion.div>
-
-        {/* Skills */}
-
-        <motion.div
-          initial={{ opacity: 0, y: 40 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
-        >
-          <div className="rounded-3xl border border-border bg-card p-8">
-            <h2 className="text-2xl font-semibold">Overall Rating</h2>
-
-            <p className="mt-5 text-3xl font-bold">{report.overall_rating}</p>
-
-            <p className="mt-6 text-muted-foreground">Hiring Recommendation</p>
-
-            <p className="text-xl font-semibold text-primary">
-              {report.hiring_recommendation}
-            </p>
-          </div>
-        </motion.div>
-
-        {/* Strength + Improvement */}
-
-        <div className="grid gap-6 lg:grid-cols-2">
-          <motion.div
-            initial={{ opacity: 0, y: 40 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.6 }}
-          >
-            <StrengthsCard strengths={report.strengths} />
-          </motion.div>
-          <motion.div
-            initial={{ opacity: 0, y: 40 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.8 }}
-          >
-            <ImprovementCard improvements={report.improvement_areas} />
-          </motion.div>
-        </div>
-
-        {/* Statistics */}
-        <motion.div
-          initial={{ opacity: 0, y: 40 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.8 }}
-        >
-          <div className="rounded-3xl border border-border bg-card p-8 shadow-sm">
-            <h2 className="mb-8 text-2xl font-semibold">
-              Interview Statistics
-            </h2>
-
-            <div className="grid gap-6 md:grid-cols-3">
-              <div className="rounded-2xl bg-secondary dark:bg-secondary/20 p-8 text-center">
-                <h3 className="text-5xl font-bold">{report.total_questions}</h3>
-
-                <p className="mt-3 text-muted-foreground">Questions Asked</p>
-              </div>
-
-              <div className="rounded-2xl bg-secondary dark:bg-secondary/20 p-8 text-center">
-                <h3 className="text-5xl font-bold">{report.duration}</h3>
-
-                <p className="mt-3 text-muted-foreground">Interview Duration</p>
-              </div>
-
-              <div className="rounded-2xl bg-secondary dark:bg-secondary/20 p-8 text-center">
-                <h3 className="text-5xl font-bold">
-                  {Math.round(report.overall_score / report.total_questions)}
-                </h3>
-
-                <p className="mt-3 text-muted-foreground">
-                  Average Score / Question
-                </p>
-              </div>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Buttons */}
-        <motion.div
-          initial={{ opacity: 0, y: 40 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 1.2 }}
-        >
-          <ReportActions onDownload={() => generateInterviewPDF(report)} />
-        </motion.div>
+        <ReportActions onDownload={() => generateInterviewPDF(report)} />
       </div>
+
+      <div
+        className="inline-flex rounded-xl border border-border p-1"
+        role="tablist"
+        aria-label="Report view"
+      >
+        {(["summary", "replay"] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            role="tab"
+            aria-selected={view === v}
+            onClick={() => setView(v)}
+            className={`rounded-lg px-4 py-1.5 text-sm font-medium ${
+              view === v
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {v === "summary" ? "Summary" : "Replay"}
+          </button>
+        ))}
+      </div>
+
+      {view === "replay" ? (
+        <ReplayView questions={report.questions ?? []} />
+      ) : (
+        <>
+          <div className="grid gap-6 lg:grid-cols-[1fr_1.3fr]">
+            <OverallScore
+              score={report.overall_score}
+              rating={report.overall_rating}
+              recommendation={report.hiring_recommendation}
+              questions={report.total_questions}
+            />
+            <section className="k-card p-6" aria-labelledby="feedback-heading">
+              <h2 id="feedback-heading" className="text-lg font-semibold">
+                Overall feedback
+              </h2>
+              <p className="mt-3 leading-7 text-muted-foreground">{report.final_feedback}</p>
+            </section>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            <StrengthsCard strengths={report.strengths} />
+            <ImprovementCard improvements={report.improvement_areas} />
+          </div>
+
+          <CommunicationSummaryCard summary={report.communication_summary} />
+
+          <SkillBreakdown skills={report.skill_scores ?? []} />
+
+          <ProjectClaims claims={report.project_claims ?? []} />
+
+          <QuestionReview questions={report.questions ?? []} />
+        </>
+      )}
     </main>
   );
 }

@@ -11,8 +11,6 @@ import {
 
 } from "lucide-react";
 import {
-  User,
-  Mail,
   ExternalLink,
   GiftIcon,
   LinkIcon,
@@ -53,7 +51,7 @@ const sections = [
     title: "Privacy",
     icon: ShieldCheck,
     description:
-      "Your interview data, resume, and job descriptions are securely stored and only used to improve your interview experience.",
+      "Your interviews, resume analysis and job descriptions are only available through your account. Camera video is a local self-view and is never recorded. Uploaded resume PDFs are kept by the file-storage provider, and anyone with a file's direct link can open it.",
   },
 ];
 
@@ -65,7 +63,7 @@ export default function DocsPage() {
           <Brain className="h-10 w-10 text-primary" />
 
           <div>
-            <h1 className="text-4xl font-bold">NextRound AI Documentation</h1>
+            <h1 className="text-4xl font-bold">Klyro Documentation</h1>
 
             <p className="text-muted-foreground">
               Learn how the platform works.
@@ -167,9 +165,7 @@ hover:shadow-xl
         justify-center
         rounded-full
 
-        bg-linear-to-br
-        from-[#0b5351]
-        to-[#00a9a5]
+        bg-primary
 
         text-xl
         font-bold
@@ -181,14 +177,15 @@ hover:shadow-xl
 
     <div className="flex-1">
       <h2 className="text-xl font-semibold">
-        Built By
+        Original author
       </h2>
 
-      <p className="mt-1 font-medium text-primary dark:text-white/80">
+      <p className="mt-1 font-medium text-brand">
         Shivam Sharma
       </p>
 
       <p className="mt-3 text-sm leading-6 text-muted-foreground">
+        Klyro is built on NextRoundAI, created by Shivam Sharma.
         Computer Science undergraduate passionate about AI Engineering,
         Generative AI, RAG Systems, AI Agents, and full-stack AI
         applications.
@@ -214,14 +211,6 @@ hover:shadow-xl
           LinkedIn
           <ExternalLink className="h-3 w-3" />
         </a>
-
-        <a
-          href="mailto:shivamblink2@gmail.com"
-          className="flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-sm transition hover:bg-secondary/30"
-        >
-          <Mail className="h-4 w-4" />
-          Contact
-        </a>
       </div>
     </div>
   </div>
@@ -229,7 +218,7 @@ hover:shadow-xl
         
       
       <div className="pb-2 text-center text-sm text-muted-foreground">
-        NextRound AI • Version 1.0.0
+        Klyro • Built on NextRoundAI
       </div>
     </main>
   );

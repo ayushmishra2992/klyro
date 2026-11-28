@@ -1,204 +1,152 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
-import { Moon, Sun, Mic, Camera, Volume2 } from "lucide-react";
-
+import { useState } from "react";
+import { Camera, Mic, Monitor, Moon, Sun, Volume2 } from "lucide-react";
 import { useTheme } from "next-themes";
-
-import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 
-export default function SettingsPage() {
+import { Button } from "@/components/ui/button";
+import { useMounted } from "@/hooks/useMounted";
+import { loadSettings, saveSettings, type InterviewSettings } from "@/lib/settings";
+import { cn } from "@/lib/utils";
+
+const THEME_OPTIONS = [
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+  { value: "system", label: "System", icon: Monitor },
+] as const;
+
+function SettingsForm() {
   const { theme, setTheme } = useTheme();
+  // Safe to read localStorage here: this component only renders after mount.
+  const [settings, setSettings] = useState<InterviewSettings>(() => loadSettings());
 
-  const [voiceSpeed, setVoiceSpeed] = useState(1);
-
-  const [autoSubmit, setAutoSubmit] = useState(true);
-
-  const [silenceDuration, setSilenceDuration] = useState(4);
-
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    const saved = localStorage.getItem("nr-settings");
-
-    if (saved) {
-      const data = JSON.parse(saved);
-
-      setVoiceSpeed(data.voiceSpeed ?? 1);
-      setAutoSubmit(data.autoSubmit ?? true);
-      setSilenceDuration(data.silenceDuration ?? 4);
-    }
-
-    setMounted(true);
-  }, []);
+  const update = <K extends keyof InterviewSettings>(key: K, value: InterviewSettings[K]) =>
+    setSettings((prev) => ({ ...prev, [key]: value }));
 
   const save = () => {
-    localStorage.setItem(
-      "nr-settings",
-      JSON.stringify({
-        voiceSpeed,
-        autoSubmit,
-        silenceDuration,
-      }),
-    );
-
-    toast.success("Settings saved successfully.");
+    saveSettings(settings);
+    toast.success("Settings saved.");
   };
-  if (!mounted) return null;
+
   return (
-    <main className="mx-auto max-w-5xl space-y-8">
+    <main className="mx-auto max-w-3xl space-y-6">
       <div>
-        <h1 className="text-4xl font-bold">Settings</h1>
-
-        <p className="text-muted-foreground">
-          Configure your interview experience.
-        </p>
+        <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
+        <p className="mt-1 text-muted-foreground">Configure your interview experience.</p>
       </div>
 
-      {/* Appearance */}
-
-      <div className="rounded-3xl border border-border bg-card p-8">
-        <h2 className="mb-6 text-2xl font-semibold">Appearance</h2>
-
-        <div className="flex gap-4">
-          <Button
-            variant={theme === "light" ? "default" : "outline"}
-            onClick={() => setTheme("light")}
-            className={`
-    transition-all
-    ${
-      theme === "light"
-        ? "bg-primary text-white hover:bg-primary/90 "
-        : " hover:bg-secondary dark:border-white/50"
-    }
-  `}
-          >
-            <Sun className="mr-1 h-3 w-3" />
-            Light
-          </Button>
-
-          <Button
-            variant={theme === "dark" ? "default" : "outline"}
-            onClick={() => setTheme("dark")}
-            className="dark:border-white/50 "
-          >
-            <Moon className="mr-1 h-4 w-4" />
-            Dark
-          </Button>
-
-          <Button
-            variant={theme === "system" ? "default" : "outline"}
-            onClick={() => setTheme("system")}
-            className={`
-    transition-all
-    ${
-      theme === "system"
-        ? "bg-primary text-white hover:bg-primary/90 "
-        : " hover:bg-secondary dark:border-white/50"
-    }
-  `}
-          >
-            System
-          </Button>
-        </div>
-      </div>
-
-      {/* Interview */}
-
-      <div className="rounded-3xl border border-border bg-card p-8">
-        <h2 className="mb-8 text-2xl font-semibold">Interview</h2>
-
-        <div className="space-y-8">
-          <div>
-            <div className="mb-2 flex items-center gap-2">
-              <Volume2 className="h-5 w-5 text-primary" />
-
-              <label className="font-medium">Voice Speed</label>
-            </div>
-
-            <input
-              type="range"
-              min={0.5}
-              max={2}
-              step={0.1}
-              value={voiceSpeed}
-              onChange={(e) => setVoiceSpeed(Number(e.target.value))}
-              className="w-full"
-            />
-
-            <p className="mt-2 text-sm text-muted-foreground">{voiceSpeed}x</p>
-          </div>
-
-          <div className="flex items-center justify-between pr-12">
-            <div>
-              <p className="font-medium">Auto Submit</p>
-
-              <p className="text-sm text-muted-foreground">
-                Automatically submit after silence.
-              </p>
-            </div>
-
-            <input
-              type="checkbox"
-              checked={autoSubmit}
-              className="h-5 w-5 rounded border border-border bg-background accent-primary"
-              onChange={() => setAutoSubmit(!autoSubmit)}
-            />
-          </div>
-
-          <div>
-            <label className="font-medium">Silence Duration</label>
-
-            <select
-              className="mt-3 w-full rounded-xl border border-border bg-background p-3 "
-              value={silenceDuration}
-              onChange={(e) => setSilenceDuration(Number(e.target.value))}
+      <section className="k-card p-6" aria-labelledby="appearance-heading">
+        <h2 id="appearance-heading" className="text-lg font-semibold">
+          Appearance
+        </h2>
+        <div className="mt-4 flex flex-wrap gap-2" role="radiogroup" aria-label="Theme">
+          {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
+            <Button
+              key={value}
+              role="radio"
+              aria-checked={theme === value}
+              variant={theme === value ? "default" : "outline"}
+              onClick={() => setTheme(value)}
+              className="h-9 px-4"
             >
-              <option value={2}>2 Seconds</option>
-
-              <option value={3}>3 Seconds</option>
-
-              <option value={4}>4 Seconds</option>
-
-              <option value={5}>5 Seconds</option>
-            </select>
-          </div>
+              <Icon className="mr-1.5 h-4 w-4" />
+              {label}
+            </Button>
+          ))}
         </div>
-      </div>
+      </section>
 
-      {/* Devices */}
+      <section className="k-card space-y-6 p-6" aria-labelledby="interview-heading">
+        <h2 id="interview-heading" className="text-lg font-semibold">
+          Interview
+        </h2>
 
-      <div className="rounded-3xl border border-border bg-card p-8">
-        <h2 className="mb-8 text-2xl font-semibold">Devices</h2>
-
-        <div className="grid gap-6 md:grid-cols-2">
-          <div className="rounded-2xl bg-secondary/20 p-6">
-            <Mic className="mb-3 text-primary" />
-
-            <h3 className="font-semibold">Microphone</h3>
-
-            <p className="mt-2 text-sm text-muted-foreground">
-              Browser will request permission before interview.
-            </p>
-          </div>
-
-          <div className="rounded-2xl bg-secondary/20 p-6">
-            <Camera className="mb-3 text-primary" />
-
-            <h3 className="font-semibold">Camera</h3>
-
-            <p className="mt-2 text-sm text-muted-foreground">
-              Browser will request permission before interview.
-            </p>
-          </div>
+        <div>
+          <label htmlFor="voice-speed" className="mb-2 flex items-center gap-2 font-medium">
+            <Volume2 className="h-4 w-4 text-brand" />
+            Interviewer voice speed
+          </label>
+          <input
+            id="voice-speed"
+            type="range"
+            min={0.5}
+            max={2}
+            step={0.1}
+            value={settings.voiceSpeed}
+            onChange={(e) => update("voiceSpeed", Number(e.target.value))}
+            className="w-full accent-primary"
+          />
+          <p className="mt-1 text-sm text-muted-foreground">{settings.voiceSpeed.toFixed(1)}×</p>
         </div>
-      </div>
 
-      <Button size="lg" onClick={save} className="text-white">
-        Save Settings
+        <div className="flex items-center justify-between gap-6">
+          <div>
+            <label htmlFor="auto-submit" className="font-medium">
+              Auto-submit
+            </label>
+            <p className="text-sm text-muted-foreground">Submit your answer automatically after a pause.</p>
+          </div>
+          <input
+            id="auto-submit"
+            type="checkbox"
+            checked={settings.autoSubmit}
+            onChange={() => update("autoSubmit", !settings.autoSubmit)}
+            className="h-5 w-5 accent-primary"
+          />
+        </div>
+
+        <div className={cn(!settings.autoSubmit && "opacity-50")}>
+          <label htmlFor="silence" className="font-medium">
+            Pause before auto-submit
+          </label>
+          <select
+            id="silence"
+            disabled={!settings.autoSubmit}
+            className="k-input mt-2"
+            value={settings.silenceDuration}
+            onChange={(e) => update("silenceDuration", Number(e.target.value))}
+          >
+            {[2, 3, 4, 5].map((s) => (
+              <option key={s} value={s}>
+                {s} seconds
+              </option>
+            ))}
+          </select>
+        </div>
+      </section>
+
+      <section className="k-card p-6" aria-labelledby="devices-heading">
+        <h2 id="devices-heading" className="text-lg font-semibold">
+          Devices
+        </h2>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          {[
+            { icon: Mic, title: "Microphone", text: "Your browser asks for permission before the interview starts." },
+            {
+              icon: Camera,
+              title: "Camera",
+              text: "Used only for a local self-view. Video is never recorded or uploaded.",
+            },
+          ].map(({ icon: Icon, title, text }) => (
+            <div key={title} className="rounded-xl bg-secondary p-4">
+              <Icon className="mb-2 h-5 w-5 text-brand" />
+              <h3 className="font-medium">{title}</h3>
+              <p className="mt-1 text-sm text-muted-foreground">{text}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <Button onClick={save} className="h-10 px-6">
+        Save settings
       </Button>
     </main>
   );
+}
+
+export default function SettingsPage() {
+  const mounted = useMounted();
+  if (!mounted) return null;
+  return <SettingsForm />;
 }

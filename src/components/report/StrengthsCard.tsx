@@ -1,25 +1,19 @@
-"use client";
-
 import { CheckCircle2 } from "lucide-react";
 
-interface Props {
-  strengths: string[];
-}
-
-export default function StrengthsCard({ strengths }: Props) {
+export default function StrengthsCard({ strengths }: { strengths: string[] }) {
   return (
-    <div className="rounded-3xl border border-border bg-card p-8 shadow-sm">
-      <h2 className="mb-8 text-2xl font-semibold">Strengths</h2>
-
-      <div className="space-y-5">
+    <section className="k-card p-6" aria-labelledby="strengths-heading">
+      <h2 id="strengths-heading" className="text-lg font-semibold">
+        Strengths
+      </h2>
+      <ul className="mt-4 space-y-3">
         {strengths.map((item) => (
-          <div key={item} className="flex items-start gap-4">
-            <CheckCircle2 className="mt-1 h-6 w-6 text-green-500" />
-
-            <p className="leading-7">{item}</p>
-          </div>
+          <li key={item} className="flex items-start gap-3 text-sm leading-6">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />
+            {item}
+          </li>
         ))}
-      </div>
-    </div>
+      </ul>
+    </section>
   );
 }

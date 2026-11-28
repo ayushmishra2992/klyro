@@ -1,52 +1,28 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { useMounted } from "@/hooks/useMounted";
 
 export default function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
+  const mounted = useMounted();
 
-  const [mounted, setMounted] = useState(false);
+  if (!mounted) return <span className="h-9 w-9" aria-hidden />;
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  if (!mounted) return null;
+  const isDark = resolvedTheme === "dark";
 
   return (
     <Button
       variant="ghost"
       size="icon"
-      className="
-    h-9
-    w-9
-    rounded-xl
-
-    transition-all
-    duration-300
-
-    hover:bg-secondary
-    hover:scale-105
-
-    border
-    border-border
-    hover:border-primary/20
-    
-    dark:hover:bg-primary/10
-    dark:border-white/10
-  dark:hover:border-primary/20
-  
-  "
-      onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+      aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+      className="h-9 w-9 rounded-xl border border-border hover:bg-secondary"
+      onClick={() => setTheme(isDark ? "light" : "dark")}
     >
-      {theme === "dark" ? (
-        <Sun className="h-5 w-5" />
-      ) : (
-        <Moon className="h-5 w-5" />
-      )}
+      {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
     </Button>
   );
 }

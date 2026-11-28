@@ -2,83 +2,49 @@
 
 import clsx from "clsx";
 
+import { LogoMark } from "@/components/brand/Logo";
+
 interface Props {
   speaking: boolean;
   listening: boolean;
+  label?: string;
 }
 
-export default function Avatar({ speaking, listening }: Props) {
+/** The Klyro interviewer: the brand mark with a state ring. */
+export default function Avatar({ speaking, listening, label = "Klyro" }: Props) {
+  const status = speaking ? "Speaking" : listening ? "Listening" : "Waiting";
+
   return (
-  <div className="flex flex-col items-center">
-    {/* Avatar */}
+    <div className="flex flex-col items-center" aria-live="polite">
+      <div className="relative flex h-24 w-24 items-center justify-center">
+        <div
+          className={clsx(
+            "absolute inset-0 rounded-full transition-colors duration-500",
+            speaking ? "animate-pulse bg-primary/25" : listening ? "animate-pulse bg-success/20" : "bg-primary/10",
+          )}
+          aria-hidden
+        />
+        <div
+          className={clsx(
+            "absolute inset-2 rounded-full border-2 transition-colors duration-500",
+            speaking ? "border-primary" : listening ? "border-success" : "border-border",
+          )}
+          aria-hidden
+        />
+        <LogoMark className="relative h-12 w-12" />
+      </div>
 
-    <div
-      className={clsx(
-        "relative flex h-25 w-25 items-center justify-center transition-all duration-700",
-
-        speaking && "drop-shadow-[0_0_45px_rgba(59,130,246,.65)]",
-
-        listening && "drop-shadow-[0_0_45px_rgba(34,197,94,.55)]",
-      )}
-    >
-      {/* Outer Ring */}
-
-      <div
+      <p className="mt-2 text-sm font-semibold">{label}</p>
+      <span
         className={clsx(
-          "absolute h-20 w-20 rounded-full border transition-all duration-700",
-
-          speaking
-            ? "animate-spin border-blue-400"
-            : listening
-              ? "animate-pulse border-green-400"
-              : "border-primary/20",
+          "mt-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
+          speaking && "bg-primary/15 text-brand",
+          listening && "bg-success/15 text-success",
+          !speaking && !listening && "bg-secondary text-muted-foreground",
         )}
-      />
-
-      {/* Glow */}
-
-      <div
-        className={clsx(
-          "absolute h-26 w-26 rounded-full transition-all duration-700",
-
-          speaking
-            ? "animate-pulse bg-blue-500/20"
-            : listening
-              ? "animate-pulse bg-green-500/20"
-              : "bg-primary/10",
-        )}
-      />
-
-      {/* Avatar */}
-
-      <img
-        src="/avatar.png"
-        alt="NextRound AI"
-        className={clsx(
-          "relative z-10 h-18 w-18 rounded-full object-cover transition-all duration-500",
-
-          (speaking || listening) && "scale-105",
-        )}
-      />
+      >
+        {status}
+      </span>
     </div>
-
-    <h3 className="mt-2 text-md font-semibold">NextRound AI</h3>
-
-    <div
-      className={clsx(
-        "mt-2 rounded-full px-3 py-1 text-xs font-medium transition-all",
-
-        speaking && "bg-blue-500/10 text-blue-500",
-
-        listening && "bg-green-500/10 text-green-500",
-
-        !speaking &&
-          !listening &&
-          "bg-secondary/20 text-muted-foreground",
-      )}
-    >
-      {speaking ? "Speaking" : listening ? "Listening" : "Waiting"}
-    </div>
-  </div>
-);
+  );
 }

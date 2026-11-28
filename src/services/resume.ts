@@ -23,3 +23,15 @@ export const getMyResume = async () => {
 
   return response.data;
 };
+export interface ResumeFileLink {
+  url: string;
+  /** Unix seconds; null for legacy public files. */
+  expires_at: number | null;
+  private: boolean;
+}
+
+/** Short-lived link to the signed-in user's resume (requested on demand, never stored). */
+export const getResumeFile = async (): Promise<ResumeFileLink> => {
+  const response = await api.get("/resume/file");
+  return response.data;
+};

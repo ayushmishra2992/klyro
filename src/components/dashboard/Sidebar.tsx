@@ -2,44 +2,32 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-
 import {
   LayoutDashboard,
+  LineChart,
+  Map as MapIcon,
   History,
   User,
   Settings,
   BookOpen,
   LogOut,
+  type LucideIcon,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { useAuth } from "@/providers/AuthProvider";
 
-const items = [
-  {
-    label: "Dashboard",
-    href: "/dashboard",
-    icon: LayoutDashboard,
-  },
-  {
-    label: "Interview History",
-    href: "/dashboard/history",
-    icon: History,
-  },
-  {
-    label: "Profile",
-    href: "/dashboard/profile",
-    icon: User,
-  },
-  {
-    label: "Settings",
-    href: "/dashboard/settings",
-    icon: Settings,
-  },
-  {
-    label: "Documentation",
-    href: "/dashboard/docs",
-    icon: BookOpen,
-  },
+type NavItem = { label: string; href: string; icon: LucideIcon };
+
+const items: NavItem[] = [
+  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { label: "Roadmap", href: "/dashboard/roadmap", icon: MapIcon },
+  { label: "Skills", href: "/dashboard/skills", icon: LineChart },
+  { label: "Interview History", href: "/dashboard/history", icon: History },
+  { label: "Profile", href: "/dashboard/profile", icon: User },
+  { label: "Settings", href: "/dashboard/settings", icon: Settings },
+  { label: "Documentation", href: "/dashboard/docs", icon: BookOpen },
 ];
 
 type Props = {
@@ -49,165 +37,69 @@ type Props = {
 
 export default function Sidebar({ open, onClose }: Props) {
   const pathname = usePathname();
-
   const router = useRouter();
+  const { logout: endSession } = useAuth();
 
   const logout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("resume-analysis");
-    localStorage.removeItem("job-analysis");
-    localStorage.removeItem("skill-gap");
-    localStorage.removeItem("interview-preview");
-    router.push("/login");
+    // Clears the access token and all cached session data.
+    endSession();
+    router.replace("/login");
   };
 
   return (
     <>
       {open && (
         <div
-          className="
-        fixed
-        inset-0
-        z-40
-        bg-black/40
-        backdrop-blur-sm
-        lg:hidden
-      "
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm lg:hidden"
           onClick={onClose}
+          aria-hidden
         />
       )}
 
       <aside
-        className={`
-fixed
-left-0
-top-19
-
-z-50
-
-h-[calc(100vh-76px)]
-w-72
-
-border-r
-border-border
-bg-card
-
-flex
-flex-col
-
-transition-transform
-duration-300
-
-${open ? "translate-x-0" : "-translate-x-full"}
-
-lg:sticky
-lg:translate-x-0
-lg:flex
-`}
+        className={cn(
+          "fixed left-0 top-16 z-50 flex h-[calc(100vh-4rem)] w-64 flex-col border-r border-border bg-sidebar transition-transform duration-200",
+          open ? "translate-x-0" : "-translate-x-full",
+          "lg:sticky lg:translate-x-0",
+        )}
+        aria-label="Main navigation"
       >
-        {/* Navigation */}
-
-        <nav className="flex-1 space-y-3 overflow-y-auto px-4 py-6">
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-5">
           {items.map((item) => {
             const Icon = item.icon;
-
-            const active = pathname === item.href;
+            const active =
+              item.href === "/dashboard"
+                ? pathname === item.href
+                : pathname.startsWith(item.href);
 
             return (
               <Link
-                key={item.label}
+                key={item.href}
                 href={item.href}
                 onClick={onClose}
-                className={`
-              group
-              flex
-              items-center
-              gap-3
-              rounded-2xl
-              px-4
-              py-3
-              font-medium
-              transition-all
-              duration-300
-
-              ${
-                active
-                  ? `
-      bg-primary
-      text-white
-      shadow-lg
-      shadow-primary/20
-    `
-                  : `
-      text-muted-foreground
-
-      hover:bg-secondary
-      hover:text-foreground
-      hover:translate-x-1
-
-      dark:hover:bg-primary/10
-      dark:hover:text-white
-    `
-              }
-            `}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
+                  active
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+                )}
               >
-                <Icon
-                  size={20}
-                  className={`
-    transition-all
-    duration-300
-
-    ${active ? "text-white" : "text-primary group-hover:scale-110"}
-  `}
-                />
-
+                <Icon size={18} className={active ? "" : "text-brand"} />
                 <span>{item.label}</span>
               </Link>
             );
           })}
         </nav>
 
-        {/* Bottom */}
-
-        <div className="border-t border-border p-5">
+        <div className="border-t border-border p-3">
           <Button
             variant="ghost"
             onClick={logout}
-            className="
-    group
-    flex
-    w-full
-    items-center
-    justify-center
-    gap-2
-    rounded-2xl
-    
-    
-
-    transition-all
-    duration-300
-        cursor-pointer
-    hover:bg-red-50
-    hover:text-red-600
-    hover:translate-x-1
-
-    dark:hover:bg-red-500/10
-    dark:hover:text-red-400
-  "
+            className="flex w-full items-center justify-start gap-3 rounded-xl px-3 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           >
-            <LogOut
-              className="
-      mr-3
-      h-5
-      w-5
-        
-      transition-transform
-      duration-300
-
-      group-hover:-translate-x-1
-    "
-            />
-            Logout
+            <LogOut className="h-4 w-4" />
+            Log out
           </Button>
         </div>
       </aside>

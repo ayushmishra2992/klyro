@@ -1,69 +1,49 @@
-"use client";
-
-import { Trophy } from "lucide-react";
-import { useEffect, useState } from "react";
-
 interface Props {
   score: number;
+  rating: string;
+  recommendation: string;
+  questions: number;
 }
 
-export default function OverallScore({ score }: Props) {
-  const [displayScore, setDisplayScore] = useState(0);
-
-  useEffect(() => {
-    let current = 0;
-
-    const interval = setInterval(() => {
-      current++;
-
-      setDisplayScore(current);
-
-      if (current >= score) {
-        clearInterval(interval);
-      }
-    }, 20);
-
-    return () => clearInterval(interval);
-  }, [score]);
-
+/** Headline result as a stat tile: one number, one meter, two labels. */
+export default function OverallScore({ score, rating, recommendation, questions }: Props) {
+  const pct = Math.max(0, Math.min(100, Math.round(score)));
   return (
-    <div className="rounded-3xl border border-border bg-card p-8 shadow-sm">
-      <div className="flex items-center gap-4">
-        <div className="rounded-2xl bg-yellow-500/10 p-4">
-          <Trophy className="h-8 w-8 text-yellow-500" />
-        </div>
-
-        <div>
-          <h2 className="text-2xl font-semibold">Overall Score</h2>
-
-          <p className="text-muted-foreground">AI Interview Performance</p>
-        </div>
-      </div>
-
-      <div className="mt-10 flex justify-center">
-        <div className="relative flex h-56 w-56 items-center justify-center rounded-full border-10 border-primary">
-          <span className="text-6xl font-bold">{displayScore}</span>
-
-          <span className="absolute bottom-12 text-muted-foreground">/100</span>
-        </div>
-      </div>
-
-      <div className="mt-10 h-4 overflow-hidden rounded-full bg-secondary">
-        <div
-          className="h-full rounded-full bg-primary transition-all duration-1000"
-          style={{
-            width: `${displayScore}%`,
-          }}
-        />
-      </div>
-
-      <p className="mt-6 text-center text-xl font-medium">
-        {score >= 85
-          ? "Excellent Performance 🎉"
-          : score >= 70
-            ? "Good Performance 👍"
-            : "Needs Improvement"}
+    <section className="k-card p-6" aria-labelledby="overall-heading">
+      <h2 id="overall-heading" className="text-sm font-medium text-muted-foreground">
+        Overall score
+      </h2>
+      <p className="mt-2 text-5xl font-semibold tabular-nums">
+        {pct}
+        <span className="text-2xl text-muted-foreground">/100</span>
       </p>
-    </div>
+      <div
+        className="mt-4 h-2 w-full rounded-full bg-secondary"
+        role="meter"
+        aria-label="Overall score"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct}
+      >
+        <div className="h-2 rounded-full" style={{ width: `${pct}%`, background: "var(--chart-1)" }} />
+      </div>
+      <dl className="mt-5 grid grid-cols-3 gap-3 text-sm">
+        <div>
+          <dt className="text-muted-foreground">Rating</dt>
+          <dd className="font-semibold">{rating}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Recommendation</dt>
+          <dd className="font-semibold">{recommendation}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Questions</dt>
+          <dd className="font-semibold">{questions}</dd>
+        </div>
+      </dl>
+      <p className="mt-4 text-xs text-muted-foreground">
+        The recommendation is an AI practice signal based on this session only, not a hiring decision.
+      </p>
+    </section>
   );
 }

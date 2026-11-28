@@ -9,7 +9,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { login } from "@/services/auth";
 import { STORAGE } from "@/constants/storage";
-import { useAuth } from "@/providers/AuthProvider";
+import { clearSession, useAuth } from "@/providers/AuthProvider";
+import { getErrorMessage } from "@/lib/errors";
 import { loginSchema, type LoginFormData } from "@/lib/validation";
 import { Button } from "@/components/ui/button";
 
@@ -33,52 +34,44 @@ export default function LoginForm() {
         toast.error(response.message || "Invalid email or password.");
         return;
       }
-      localStorage.removeItem("resume-analysis");
-      localStorage.removeItem("job-analysis");
-      localStorage.removeItem("skill-gap");
-      localStorage.removeItem("interview-preview");
-
+      // Drop any cached data from a previous account on this browser.
+      clearSession();
       localStorage.setItem(STORAGE.ACCESS_TOKEN, response.access_token);
 
       await refreshUser();
       toast.success("Login successful!");
       router.replace("/dashboard");
-    } catch (error: any) {
-      const message =
-        error?.response?.data?.message ||
-        error?.response?.data?.detail?.[0]?.msg ||
-        "Something went wrong.";
-
-      toast.error(message);
-
-      console.error(error.response?.data);
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error));
     }
   };
 
   return (
     <>
       <div className="mb-8 text-center">
-        <h2 className="text-3xl font-bold">Welcome Back</h2>
+        <h2 className="text-2xl font-semibold tracking-tight">Welcome back</h2>
 
         <p className="mt-1 text-muted-foreground">
-          Sign in to continue your interview preparation.
+          Sign in to continue your preparation.
         </p>
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
         {/* EMAIL */}
 
         <div>
           <label className="mb-2 block text-sm font-medium">Email</label>
           <input
             type="email"
-            placeholder="Enter your email"
+            placeholder="you@example.com"
+            aria-label="Email"
+            autoComplete="email"
             {...register("email")}
-            className="w-full rounded-2xl border border-border bg-background px-5 py-4 text-foreground outline-none transition-all placeholder:text-muted-foreground focus:border-primary"
+            className="k-input"
           />
 
           {errors.email && (
-            <p className="mt-2 text-sm text-red-500">{errors.email.message}</p>
+            <p className="mt-2 text-sm text-destructive">{errors.email.message}</p>
           )}
         </div>
 
@@ -90,21 +83,23 @@ export default function LoginForm() {
             <input
               type={showPassword ? "text" : "password"}
               placeholder="Enter your password"
+              aria-label="Password"
               {...register("password")}
-              className="w-full rounded-2xl border border-border bg-background px-5 py-4 pr-14 text-foreground outline-none transition-all placeholder:text-muted-foreground focus:border-primary"
+              className="k-input pr-12"
             />
 
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-primary"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
               {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
             </button>
           </div>
 
           {errors.password && (
-            <p className="mt-2 text-sm text-red-500">
+            <p className="mt-2 text-sm text-destructive">
               {errors.password.message}
             </p>
           )}
@@ -113,17 +108,17 @@ export default function LoginForm() {
         <Button
           type="submit"
           disabled={isSubmitting}
-          className="h-14 w-full rounded-2xl cursor-pointer text-white"
+          className="h-11 w-full cursor-pointer rounded-xl"
         >
-          {isSubmitting ? "Signing In..." : "Login"}
+          {isSubmitting ? "Signing in..." : "Log in"}
         </Button>
       </form>
 
       <p className="mt-8 text-center text-sm text-muted-foreground">
-        Don't have an account?{" "}
+        Don&apos;t have an account?{" "}
         <Link
           href="/signup"
-          className="font-semibold text-primary hover:underline"
+          className="font-semibold text-brand hover:underline"
         >
           Register
         </Link>

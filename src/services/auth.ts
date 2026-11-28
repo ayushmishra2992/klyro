@@ -34,3 +34,14 @@ export const getCurrentUser = async () => {
   const response = await api.get("/users/me");
   return response.data;
 };
+
+export interface UserProfile {
+  name: string;
+  email: string;
+  created_at: string | null;
+}
+
+export const getProfile = async (): Promise<UserProfile> => {
+  const response = await api.get("/users/profile");
+  return response.data;
+};

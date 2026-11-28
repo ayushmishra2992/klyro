@@ -8,15 +8,14 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { signup } from "@/services/auth";
-import { useAuth } from "@/providers/AuthProvider";
 import { signupSchema, type SignupFormData } from "@/lib/validation";
 import { Button } from "@/components/ui/button";
+import { getErrorMessage } from "@/lib/errors";
 
 export default function SignupForm() {
   const router = useRouter();
 
-  const { refreshUser } = useAuth();
-
+  
   const [showPassword, setShowPassword] = useState(false);
 
   const {
@@ -46,39 +45,37 @@ export default function SignupForm() {
       toast.success("Account created successfully.");
 
       router.replace("/login");
-    } catch (error: any) {
-      toast.error(
-        error?.response?.data?.message ||
-          error?.response?.data?.detail?.[0]?.msg ||
-          "Something went wrong.",
-      );
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error));
     }
   };
 
   return (
     <>
-      <div className="mb-10 text-center">
-        <h2 className="text-4xl font-bold">Create Account</h2>
+      <div className="mb-8 text-center">
+        <h2 className="text-2xl font-semibold tracking-tight">Create your account</h2>
 
-        <p className="mt-3 text-muted-foreground">
-          Start preparing for your next interview with AI.
+        <p className="mt-1 text-muted-foreground">
+          Start practicing with an adaptive AI interviewer.
         </p>
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
         {/* Username  */}
         <div>
-          <label className="mb-2 block text-sm font-medium">Username</label>
+          <label className="mb-2 block text-sm font-medium">Name</label>
 
           <input
             type="text"
-            placeholder="Enter username"
+            placeholder="Your name"
+            aria-label="Name"
+            autoComplete="name"
             {...register("name")}
-            className="w-full rounded-2xl border border-border bg-background px-5 py-4 pr-14 text-foreground outline-none transition-all placeholder:text-muted-foreground focus:border-primary"
+            className="k-input pr-12"
           />
 
           {errors.name && (
-            <p className="mt-2 text-sm text-red-500">
+            <p className="mt-2 text-sm text-destructive">
               {errors.name.message}
             </p>
           )}
@@ -91,13 +88,15 @@ export default function SignupForm() {
 
           <input
             type="email"
-            placeholder="Enter your email"
+            placeholder="you@example.com"
+            aria-label="Email"
+            autoComplete="email"
             {...register("email")}
-            className="w-full rounded-2xl border border-border bg-background px-5 py-4 text-foreground outline-none transition-all placeholder:text-muted-foreground focus:border-primary"
+            className="k-input"
           />
 
           {errors.email && (
-            <p className="mt-2 text-sm text-red-500">{errors.email.message}</p>
+            <p className="mt-2 text-sm text-destructive">{errors.email.message}</p>
           )}
         </div>
 
@@ -109,22 +108,25 @@ export default function SignupForm() {
           <div className="relative">
             <input
               type={showPassword ? "text" : "password"}
-              placeholder="Enter your password"
+              placeholder="At least 8 characters"
+              autoComplete="new-password"
+              aria-label="Password"
               {...register("password")}
-              className="w-full rounded-2xl border border-border bg-background px-5 py-4 pr-14 text-foreground outline-none transition-all placeholder:text-muted-foreground focus:border-primary"
+              className="k-input pr-12"
             />
 
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-primary"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
               {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
             </button>
           </div>
 
           {errors.password && (
-            <p className="mt-2 text-sm text-red-500">
+            <p className="mt-2 text-sm text-destructive">
               {errors.password.message}
             </p>
           )}
@@ -133,9 +135,9 @@ export default function SignupForm() {
         <Button
           type="submit"
           disabled={isSubmitting}
-          className="h-14 w-full rounded-2xl cursor-pointer text-white"
+          className="h-11 w-full cursor-pointer rounded-xl"
         >
-          {isSubmitting ? "Creating Account..." : "Create Account"}
+          {isSubmitting ? "Creating account..." : "Create account"}
         </Button>
       </form>
 
@@ -143,7 +145,7 @@ export default function SignupForm() {
         Already have an account?{" "}
         <Link
           href="/login"
-          className="font-semibold text-primary hover:underline"
+          className="font-semibold text-brand hover:underline"
         >
           Login
         </Link>

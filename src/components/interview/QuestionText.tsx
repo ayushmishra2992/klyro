@@ -1,25 +1,16 @@
 interface Props {
   question: string;
-
   currentWord: number;
 }
 
-export default function QuestionText({
-  question,
-  currentWord,
-}: Props) {
+/** Question text with the word currently being spoken highlighted. */
+export default function QuestionText({ question, currentWord }: Props) {
   const words = question.split(" ");
 
   return (
-    <h2 className="text-center text-md
-md:text-lg font-semibold leading-relaxed p-5 md:p-0 ">
+    <h2 className="p-4 text-center text-base font-semibold leading-relaxed md:p-0 md:text-lg" aria-live="polite">
       {words.map((word, index) => (
-        <span
-          key={index}
-          className={
-            index === currentWord ? "text-primary transition-colors" : ""
-          }
-        >
+        <span key={index} className={index === currentWord ? "text-brand transition-colors" : ""}>
           {word + " "}
         </span>
       ))}

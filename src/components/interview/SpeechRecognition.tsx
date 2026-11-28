@@ -6,138 +6,132 @@ import SpeechRecognition, {
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef } from "react";
 
+import { buildVoiceMeta, type AnswerMeta, type TranscriptEvent } from "@/lib/answerTiming";
+
 type Props = {
-  onFinish: (answer: string) => void;
-
+  onFinish: (answer: string, meta: AnswerMeta) => void;
   disabled?: boolean;
-
   autoSubmit: boolean;
-
   silenceDuration: number;
 };
 
+/**
+ * Captures one spoken answer.
+ *
+ * A single silence timer controls submission and only runs when auto-submit
+ * is enabled. Each mounted box submits at most once, which prevents the
+ * duplicate submissions the original two-timer version produced.
+ */
 export default function SpeechRecognitionBox({
   onFinish,
-
   disabled,
-
   autoSubmit,
-
   silenceDuration,
 }: Props) {
   const { transcript, resetTranscript } = useSpeechRecognition();
 
-  const lastTranscript = useRef("");
-
-  const silenceTimer = useRef<NodeJS.Timeout | null>(null);
   const timer = useRef<NodeJS.Timeout | null>(null);
+  const submitted = useRef(false);
+  // Approximate timing (M6): when listening started and when the transcript changed.
+  const startAt = useRef<number | null>(null);
+  const events = useRef<TranscriptEvent[]>([]);
 
+  // Start each answer with an empty transcript (the hook's transcript is
+  // shared across mounts and would otherwise carry over the last answer).
   useEffect(() => {
+    resetTranscript();
+    submitted.current = false;
+    events.current = [];
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [resetTranscript]);
 
-  if (!autoSubmit) return;
+  // Record a timestamp each time the recognised text changes.
+  useEffect(() => {
+    if (disabled || startAt.current === null || !transcript.trim()) return;
+    events.current.push({ at: Date.now(), text: transcript });
+  }, [transcript, disabled]);
 
-  if (!transcript.trim()) return;
+  /** `endAt` lets auto-submit exclude the silence wait from the duration. */
+  const submit = (text: string, endAt?: number) => {
+    if (submitted.current || !text.trim()) return;
+    submitted.current = true;
+    if (timer.current) clearTimeout(timer.current);
+    SpeechRecognition.stopListening();
+    const now = Date.now();
+    const meta = buildVoiceMeta(startAt.current ?? now, events.current, endAt ?? now, text.trim());
+    onFinish(text.trim(), meta);
+    resetTranscript();
+  };
 
-  if (timer.current) {
+  // Auto-submit after `silenceDuration` seconds without new speech.
+  useEffect(() => {
+    if (!autoSubmit || disabled || !transcript.trim()) return;
 
-    clearTimeout(timer.current);
-
-  }
-
-  timer.current = setTimeout(() => {
-
-    onFinish(transcript);
-
-  }, silenceDuration * 1000);
-
-}, [transcript]);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      const last = events.current[events.current.length - 1];
+      submit(transcript, last?.at);
+    }, silenceDuration * 1000);
+    // `submit` is intentionally excluded: it only reads refs and props.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transcript, autoSubmit, disabled, silenceDuration]);
 
   useEffect(() => {
     if (disabled) {
       SpeechRecognition.stopListening();
-
       return;
     }
 
-    SpeechRecognition.startListening({
-      continuous: true,
-
-      language: "en-US",
-    });
+    // The interviewer finished speaking: the answer clock starts now.
+    if (startAt.current === null) startAt.current = Date.now();
+    SpeechRecognition.startListening({ continuous: true, language: "en-US" });
 
     return () => {
       SpeechRecognition.stopListening();
     };
   }, [disabled]);
 
-  useEffect(() => {
-    if (!transcript) return;
-
-    if (transcript === lastTranscript.current) return;
-
-    lastTranscript.current = transcript;
-
-    if (silenceTimer.current) clearTimeout(silenceTimer.current);
-
-    silenceTimer.current = setTimeout(() => {
-      if (transcript.length > 40) {
-        onFinish(transcript);
-
-        resetTranscript();
-      }
-    }, 4000);
-  }, [transcript]);
-
-  useEffect(() => {
-  return () => {
-    if (timer.current) {
-      clearTimeout(timer.current);
-    }
-  };
-}, []);
-
   return (
-    <div className="flex
-    flex-1
-    flex-col
-    py-6 border border-border bg-card/60 backdrop-blur-md  px-6">
-      <div className="mb-2 flex items-center gap-3 ">
+    <div className="flex flex-1 flex-col border border-border bg-card/60 px-6 py-6 backdrop-blur-md">
+      <div className="mb-2 flex items-center gap-3">
         <span className="h-3 w-3 animate-pulse rounded-full bg-red-500" />
-
         <p className="font-medium">Listening...</p>
       </div>
 
       <div className="mb-2 flex items-center justify-between">
         <p className="text-sm text-muted-foreground">Voice Input</p>
-
         <span
           className={`rounded-full px-3 py-1 text-xs font-medium ${
-            disabled ? "bg-secondary text-black/70" : "bg-green-500/20 text-green-600"
+            disabled
+              ? "bg-secondary text-muted-foreground"
+              : "bg-green-500/20 text-green-600"
           }`}
         >
           {disabled ? "Muted" : "Active"}
         </span>
       </div>
 
-      <div className="min-h-20 h-full hidden sm:block bg-secondary/50 p-3">
+      <div className="hidden h-full min-h-20 bg-secondary/50 p-3 sm:block">
         {transcript ? (
           <p className="text-md leading-8">{transcript}</p>
         ) : (
-          <p className="text-muted-foreground italic text-sm ">Start speaking...</p>
+          <p className="text-sm italic text-muted-foreground">Start speaking...</p>
         )}
       </div>
+
       {!autoSubmit && (
-  <div className="mt-3 flex justify-start">
-    <Button
-      onClick={() => onFinish(transcript)}
-      disabled={!transcript.trim()}
-      className="bg-primary text-white hover:bg-primary/90 cursor-pointer" 
-    >
-      Submit Answer
-    </Button>
-  </div>
-)}
+        <div className="mt-3 flex justify-start">
+          <Button
+            onClick={() => submit(transcript)}
+            disabled={!transcript.trim() || disabled}
+            className="cursor-pointer bg-primary text-white hover:bg-primary/90"
+          >
+            Submit Answer
+          </Button>
+        </div>
+      )}
     </div>
   );
-  
 }

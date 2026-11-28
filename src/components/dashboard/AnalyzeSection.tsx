@@ -10,110 +10,154 @@ import {
   analyzeResume,
   analyzeJob,
   analyzeSkillGap,
+  getSkillGap,
 } from "@/services/analysis";
+import { getErrorMessage } from "@/lib/errors";
+import {
+  INTERVIEW_MODES,
+  type InterviewFocus,
+  type InterviewMode,
+  type InterviewPreview,
+  type SkillGap,
+} from "@/types/interview";
+import { cn } from "@/lib/utils";
 
 interface AnalyzeSectionProps {
   resumeId: string;
   jobId: string;
-  userId: string;
-  setInterviewPreview: React.Dispatch<React.SetStateAction<any>>;
-  setReadiness: React.Dispatch<React.SetStateAction<number>>;
+  setInterviewPreview: (preview: InterviewPreview) => void;
+  onGapChange: (gap: SkillGap | null) => void;
 }
 
 export default function AnalyzeSection({
   resumeId,
   jobId,
-  userId,
   setInterviewPreview,
-  setReadiness,
+  onGapChange,
 }: AnalyzeSectionProps) {
   const [loading, setLoading] = useState(false);
-  const [jobMatch, setJobMatch] = useState(0);
-  const [missingSkills, setMissingSkills] = useState<string[]>([]);
-  const [matchedSkillsCount, setMatchedSkillsCount] = useState(0);
+  const [gap, setGap] = useState<SkillGap | null>(null);
+  const [mode, setMode] = useState<InterviewMode>("technical");
+  const [focus, setFocus] = useState<InterviewFocus>("general");
 
- 
-
+  // Load the latest skill gap for this job from the server (per user/job),
+  // instead of a browser cache shared between accounts.
   useEffect(() => {
-    const saved = localStorage.getItem("skill-gap");
-
-    if (!saved) return;
-    const gap = JSON.parse(saved);
-    setJobMatch(gap.match_score ?? 0);
-    setReadiness(gap.match_score ?? 0);
-    setMatchedSkillsCount(gap.matched_skills?.length ?? 0);
-    setMissingSkills(gap.missing_skills ?? []);
-  }, []);
+    if (!jobId) return;
+    let cancelled = false;
+    getSkillGap(jobId)
+      .then((data: SkillGap | null) => {
+        if (cancelled) return;
+        setGap(data);
+        onGapChange(data);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [jobId, onGapChange]);
 
   const handleAnalyze = async () => {
     if (!resumeId || !jobId) {
-      toast.error("Upload Resume & Job first.");
+      toast.error("Upload your resume and job description first.");
       return;
     }
 
     try {
       setLoading(true);
 
-      const [resume, job] = await Promise.all([
-        analyzeResume(),
-        analyzeJob(jobId),
-      ]);
-      
+      await Promise.all([analyzeResume(), analyzeJob(jobId)]);
 
-      const gap = await analyzeSkillGap(jobId, resumeId, userId);
-      localStorage.setItem("skill-gap", JSON.stringify(gap));
+      const result: SkillGap = await analyzeSkillGap(jobId, resumeId);
+      setGap(result);
+      onGapChange(result);
 
-      
-      setJobMatch(gap.match_score ?? 0);
-      setReadiness(gap.match_score ?? 0);
-      setMissingSkills(gap.missing_skills ?? []);
-      setMatchedSkillsCount(gap.matched_skills?.length ?? 0);
-      const interview = await createInterview(jobId, userId);
+      const interview: InterviewPreview = await createInterview(jobId, { mode, focus });
       setInterviewPreview(interview);
 
-      toast.success("Interview Generated.");
-    } catch (error: any) {
-      toast.error(error?.response?.data?.detail ?? "Analysis failed.");
+      toast.success("Interview generated.");
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, "Analysis failed."));
     } finally {
       setLoading(false);
     }
   };
 
+  const missingSkills = gap?.missing_skills ?? [];
+
   return (
-    <div className="rounded-2xl border border-border bg-card p-6">
+    <section className="k-card p-6">
       <div className="mb-5 flex items-center gap-3">
-        <div className="rounded-xl bg-primary/10 p-3">
-          <Target className="h-6 w-6 text-primary" />
+        <div className="rounded-xl bg-primary/10 p-2.5">
+          <Target className="h-5 w-5 text-brand" />
         </div>
 
         <div>
-          <h2 className="text-lg font-semibold">Analyze Resume & Job</h2>
-
+          <h2 className="text-lg font-semibold">Analyze and generate</h2>
           <p className="text-sm text-muted-foreground">
-            Generate AI-powered resume analysis and identify skill gaps.
+            Compare your resume with the role, then generate a tailored interview.
           </p>
         </div>
       </div>
 
+      <fieldset className="mb-4">
+        <legend className="mb-2 text-sm font-medium">Interviewer style</legend>
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Interviewer style">
+          {INTERVIEW_MODES.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={mode === option.value}
+              onClick={() => setMode(option.value)}
+              className={cn(
+                "rounded-xl border p-3 text-left transition-colors",
+                mode === option.value
+                  ? "border-primary bg-primary/10"
+                  : "border-border hover:bg-secondary",
+              )}
+            >
+              <span className="block text-sm font-medium">{option.label}</span>
+              <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
+                {option.description}
+              </span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <label className="mb-5 flex items-start gap-3 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 accent-primary"
+          checked={focus === "projects"}
+          onChange={(e) => setFocus(e.target.checked ? "projects" : "general")}
+        />
+        <span>
+          <span className="font-medium">Project deep-dive</span>
+          <span className="block text-muted-foreground">
+            Start with questions about the projects on your resume.
+          </span>
+        </span>
+      </label>
+
       <Button
-        className="mb-6 w-full text-white"
+        className="mb-6 h-10 w-full"
         onClick={handleAnalyze}
         disabled={loading}
       >
-        {loading ? "Analyzing..." : "Analyze"}
+        {loading ? "Analyzing and generating…" : "Analyze & generate interview"}
       </Button>
 
       <div className="grid grid-cols-2 gap-4">
-        <div className="rounded-xl bg-secondary dark:bg-secondary/20 p-4">
-          <p className="text-sm text-muted-foreground">Matched Skills</p>
-
-          <h3 className="mt-2 text-3xl font-bold ">{matchedSkillsCount}</h3>
+        <div className="rounded-xl bg-secondary p-4">
+          <p className="text-sm text-muted-foreground">Matched skills</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{gap?.matched_skills?.length ?? 0}</p>
         </div>
 
-        <div className="rounded-xl bg-secondary p-4 dark:bg-secondary/20">
-          <p className="text-sm text-muted-foreground ">Job Match</p>
-
-          <h3 className="mt-2 text-3xl font-bold">{jobMatch}</h3>
+        <div className="rounded-xl bg-secondary p-4">
+          <p className="text-sm text-muted-foreground">Missing skills</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{gap?.missing_skills?.length ?? 0}</p>
         </div>
       </div>
 
@@ -121,9 +165,9 @@ export default function AnalyzeSection({
         <p className="mb-3 font-semibold">Missing Skills</p>
 
         {missingSkills.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border p-5 text-center bg-secondary dark:bg-secondary/20">
+          <div className="rounded-xl border border-dashed border-border bg-secondary p-5 text-center">
             <p className="text-sm text-muted-foreground">
-              No analysis generated yet.
+              {gap ? "No missing skills found." : "No analysis generated yet."}
             </p>
           </div>
         ) : (
@@ -139,6 +183,6 @@ export default function AnalyzeSection({
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }
