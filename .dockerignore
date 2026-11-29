@@ -1,0 +1,13 @@
+# Never send secrets or local state into the build context.
+.env
+.env.*
+.venv/
+venv/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.git/
+*.log
+Dockerfile
+.dockerignore

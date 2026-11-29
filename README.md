@@ -1,0 +1,121 @@
+# Klyro API
+
+FastAPI backend for **Klyro — AI Interview Intelligence**. It handles authentication, resume and job analysis, the adaptive AI interviewer, answer evaluation, reports and persistent skill tracking.
+
+Klyro is built on [NextRoundAI](https://github.com/Shivamsharma9425/NextRoundAI-backend) by Shivam Sharma. See `NOTICE.md`.
+
+## Stack
+
+FastAPI · Pydantic v2 · MongoDB (Motor) · LangChain + LangGraph · OpenRouter (OpenAI-compatible) · PyMuPDF · Cloudinary
+
+## Run locally
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env          # then fill in the values
+uvicorn app.main:app --reload --port 8000
+# API docs: http://127.0.0.1:8000/docs
+```
+
+### Environment
+
+All variables are documented in `.env.example`. The required ones are:
+
+| Variable | Needed for |
+|---|---|
+| `MONGO_URI` | Everything (the app won't start without it) |
+| `JWT_SECRET` | Everything (the app won't start without it) |
+| `OPENROUTER_API_KEY`, `PRIMARY_MODEL` | All AI features (they return HTTP 503 when missing) |
+| `CLOUDINARY_*` | Resume upload only (returns HTTP 503 when missing) |
+
+`MONGO_DB_NAME` defaults to `nextround`, so existing NextRoundAI data stays reachable.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+- Tests need a local MongoDB (`TEST_MONGO_URI`, default `mongodb://127.0.0.1:27017`). They use a separate database, `klyro_test`, which is dropped afterwards. The suite refuses to run against a database whose name doesn't end in `_test`.
+- All LLM calls go through `app.services.llm_service._call_model`, which the tests replace with a deterministic fake (`tests/fakes.py`). Cloudinary is stubbed too.
+- No test touches the network or any real credentials.
+
+## Architecture
+
+```
+app/
+  api/            routers (all user data routes require a JWT and check ownership)
+  services/
+    llm_service.py        single LLM entry point: model fallback, timeout, repair retry
+    prompts/              versioned prompt templates (untrusted text wrapped in tags)
+    skills/               canonical skill names and aliases
+    interview_graph/      adaptive interviewer
+      policy.py           deterministic decisions (follow-up, next topic, project defense, finish)
+      graph.py            LangGraph turn: evaluate -> sync state -> decide -> question | report
+    answer_improvement.py grounding and rubric rules for evaluation v2
+    skill_profile_service.py  persistent skill tracking
+  repositories/   MongoDB access
+scripts/backfill_skill_profiles.py  builds skill profiles from past interviews
+```
+
+### Interview turn (`POST /api/interview/respond/{id}`)
+
+1. Save the answer atomically, so a double submit returns 409.
+2. **LLM call 1:** evaluate the answer (score, rubric or STAR, grounded improved answer, concepts to learn, follow-up focus, claim assessment).
+3. Fold the evaluation into the interview `state` (difficulty, skills assessed, claims). This step is idempotent.
+4. Decide the next step with deterministic policy code: a follow-up, the next topic, a project deep-dive, or finish.
+5. **LLM call 2:** phrase the next question, or generate the final report and update the skill profile.
+
+Retrying a turn after an AI failure resumes where it stopped.
+
+### M6 features
+
+| Feature | Where | AI calls |
+|---|---|---|
+| Private resume storage | `services/cloudinary_service.py`, `GET /api/resume/file` (owner-only signed link, `SIGNED_URL_TTL_SECONDS`) | none |
+| Answer timing (`answer_meta`, optional on `/respond`) | `services/answer_meta.py` (bounded; bad data dropped) | none |
+| Communication Coach | `services/communication.py` (approximate metrics) and a `communication` block in the existing evaluation call | 0 extra |
+| Topic ranking | `services/topic_engine.py` (fixed rules; each topic carries its evidence) | none |
+| Preparation roadmap | `services/roadmap_service.py`, `/api/roadmap/{job_id}` (`GET`, `POST /refresh`, `PATCH /items/{id}`) | 1 per build; refreshes only for new topics |
+| Question intelligence | `GET /api/roadmap/{job_id}/focus` | reuses roadmap content |
+
+### Production hardening (M8)
+
+| Area | Behaviour |
+|---|---|
+| Startup | `APP_ENV=production` refuses weak `JWT_SECRET`, non-https or localhost `CORS_ORIGINS`, and debug routes. API docs are off in production |
+| Headers / limits | Security headers on every response; request bodies over 6 MB (JSON over 256 KB) get 413; `X-Request-ID` on every response |
+| Health | `/api/health` (liveness, no database) and `/api/ready` (database ping plus configured/not-configured booleans) |
+| Passwords | New accounts need 8+ characters (at most 72 bytes); existing accounts still sign in |
+| Rate limits | Login per IP+email, a cool-down after 10 failures (same response for unknown accounts), signup per IP, per-user limits on uploads and AI routes, a daily AI budget (`AI_DAILY_CALL_LIMIT`), and a 300/min per-IP safety net. 429 with `Retry-After` |
+| Reports | Generated by a background worker (MongoDB-leased jobs, 3 retries, crash recovery). `GET /api/interview/report/{id}` returns 202 while pending; `POST /api/interview/{id}/report/retry` after a failure |
+| Docker | `Dockerfile` (runtime + test targets, non-root, no secrets); see `../docker-compose.yml` and `../docs/DEPLOYMENT.md` |
+
+Security checks: `pytest` (including the route-auth and ownership matrices), `pip-audit -r requirements.txt`, and `bandit -ll -r app`.
+
+### Collections
+
+`users`, `resumes`, `resume_profiles`, `job_descriptions`, `job_analysis`, `skill_gap_analysis`, `interview_sessions` (from the original), plus `skill_profiles`, `roadmaps` and `rate_limits` (new; the counters expire automatically). Indexes are created at startup and are additive only. Set `ENSURE_INDEXES=false` to skip them.
+
+## Backfilling skill profiles
+
+Interviews completed before skill tracking existed can be added to profiles:
+
+```bash
+python -m scripts.backfill_skill_profiles                                   # dry run: preview, writes nothing
+python -m scripts.backfill_skill_profiles --apply --confirm-db <db name>    # writes skill_profiles only
+```
+
+The backfill only writes to `skill_profiles` and is safe to run more than once. `--apply` refuses to run unless `--confirm-db` exactly matches `MONGO_DB_NAME`.
+
+## Making older resume files private
+
+```bash
+python -m scripts.migrate_resumes_private                                   # dry run: counts only
+python -m scripts.migrate_resumes_private --apply --confirm-db <db name>    # switches Cloudinary delivery to private
+```
+
+After `--apply`, the old public links stop working; owners open their files through `GET /api/resume/file`. The script changes your Cloudinary account and the `resumes` collection, so run the dry run first.
