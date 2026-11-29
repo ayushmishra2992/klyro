@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
-from jose import JWTError, jwt  # type: ignore
+import jwt
+from jwt import InvalidTokenError
 
 from app.core.config import JWT_EXPIRE_HOURS, JWT_SECRET
 
@@ -20,5 +21,5 @@ def create_access_token(data: dict):
 def verify_access_token(token: str):
     try:
         return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-    except JWTError:
+    except InvalidTokenError:
         return None
