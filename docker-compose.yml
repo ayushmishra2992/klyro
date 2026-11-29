@@ -1,0 +1,72 @@
+# Klyro local full stack: MongoDB + API + web.
+#
+#   cp .env.compose.example .env        # then fill in values (never commit .env)
+#   docker compose up --build           # http://localhost:3000
+#   docker compose --profile test run --rm api-tests   # backend test suite
+#
+# Secrets are read from ./.env at runtime; nothing is baked into images.
+# MongoDB is only reachable on the internal network (no host port).
+
+name: klyro
+
+services:
+  mongo:
+    image: mongo:8.0
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+      target: runtime
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      APP_ENV: development  # local stack; production checks need https origins
+      MONGO_URI: mongodb://mongo:27017
+      MONGO_DB_NAME: ${MONGO_DB_NAME:-klyro}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      CORS_ORIGINS: http://localhost:3000
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      PRIMARY_MODEL: ${PRIMARY_MODEL:-}
+      FALLBACK_MODEL_1: ${FALLBACK_MODEL_1:-}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      WEB_CONCURRENCY: "2"
+    ports:
+      - "8000:8000"
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "3000:3000"
+
+  # Backend tests inside the API image, against the compose MongoDB.
+  api-tests:
+    profiles: ["test"]
+    build:
+      context: ./backend
+      target: test
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      TEST_MONGO_URI: mongodb://mongo:27017
+
+volumes:
+  mongo-data:

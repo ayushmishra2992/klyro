@@ -1,0 +1,11 @@
+# Root of the future Klyro monorepo. Each app also has its own .gitignore.
+.env
+.env.*
+!.env.example
+!.env.compose.example
+node_modules/
+.venv/
+__pycache__/
+*.log
+.DS_Store
+Thumbs.db
